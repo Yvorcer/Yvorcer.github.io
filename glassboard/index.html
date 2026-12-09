@@ -1,0 +1,1035 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Glassboard: clipboard history for Mac, in Liquid Glass</title>
+<meta name="description" content="Glassboard keeps everything you copy and brings it back on ⇧⌘V, in a Liquid Glass panel. Hold ⇧⌘ and tap V to step back through your copies, then let go to paste. Free for macOS 26.">
+<meta name="theme-color" content="#0B1020">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Glassboard: everything you copied, one ⇧⌘V away">
+<meta property="og:description" content="A clipboard history for macOS 26, in Liquid Glass. Hold ⇧⌘ and tap V to step back through your copies, then let go to paste. Free.">
+<meta property="og:url" content="https://yvorcer.github.io/glassboard/">
+<meta property="og:image" content="https://yvorcer.github.io/glassboard/media/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="media/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="media/apple-touch-icon.png">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0B1020;
+    --bg-rgb: 11, 16, 32;
+    --bg-raise: #111832;
+    --surface: #151D38;
+    --line: rgba(255, 255, 255, 0.08);
+    --text: #E9EEFB;
+    --muted: #9AA6C6;
+    --faint: #6E7A9C;
+    /* Glassboard's own accent: the icon's cyan running into violet. */
+    --accent-a: #8CD9FF;
+    --accent-b: #6B5CFF;
+    --accent-c: #A68BFF;
+    --accent-top: #5AA2FF;
+    --accent-rgb: 140, 217, 255;
+    --accent-glow: rgba(107, 92, 255, 0.38);
+    --cap-top: #232C4D;
+    --cap-bottom: #1A2140;
+    --cap-edge: #2F3A60;
+    --cap-shadow: #060914;
+    --cap-text: #DCE3F5;
+    --toast-bg: rgba(28, 32, 51, 0.96);
+    --sys-blue: #0A84FF;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    --radius: 14px;
+    --column: 1040px;
+  }
+
+  *, ::before, ::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 var(--font); -webkit-font-smoothing: antialiased; }
+  ::selection { background: rgba(var(--accent-rgb), 0.3); }
+  img { max-width: 100%; display: block; }
+  a { color: var(--accent-a); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  :focus-visible { outline: 2px solid var(--accent-a); outline-offset: 3px; border-radius: 6px; }
+  .wrap { max-width: var(--column); margin-inline: auto; padding-inline: 20px; }
+
+  kbd {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 1.75em; height: 1.75em; padding: 0 0.45em;
+    border-radius: 6px; border: 1px solid var(--cap-edge);
+    background: linear-gradient(var(--cap-top), var(--cap-bottom));
+    box-shadow: 0 2px 0 var(--cap-shadow);
+    font: 600 0.8em/1 var(--font); color: var(--cap-text);
+    vertical-align: 0.08em; white-space: nowrap;
+  }
+  kbd + kbd { margin-left: 3px; }
+  .combo { white-space: nowrap; }
+
+  /* Navigation */
+  .nav {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(var(--bg-rgb), 0.78);
+    backdrop-filter: saturate(160%) blur(16px); -webkit-backdrop-filter: saturate(160%) blur(16px);
+    border-bottom: 1px solid var(--line);
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .nav .wrap { display: flex; align-items: center; gap: 22px; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 700; font-size: 18px; letter-spacing: -0.01em; }
+  .brand:hover { text-decoration: none; }
+  .brand img { width: 30px; height: 30px; }
+  .nav nav { display: flex; gap: 22px; margin-left: auto; }
+  .nav nav a { color: var(--muted); font-size: 15px; }
+  .nav nav a:hover { color: var(--text); text-decoration: none; }
+  .button {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 9px 16px; border-radius: 10px; border: 0; cursor: pointer;
+    background: linear-gradient(var(--accent-top), var(--accent-b)); color: #fff;
+    font: 600 15px/1 var(--font); box-shadow: 0 6px 20px var(--accent-glow);
+  }
+  .button:hover { text-decoration: none; filter: brightness(1.08); }
+
+  /* Hero: the copy centered over a wide demo, since the panel itself is wide */
+  .hero { position: relative; overflow: hidden; padding-block: 56px 48px; }
+  .hero::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(900px 520px at 50% -140px, rgba(107, 92, 255, 0.28), transparent 70%),
+      radial-gradient(700px 420px at 85% 55%, rgba(140, 217, 255, 0.1), transparent 70%),
+      radial-gradient(700px 420px at 10% 70%, rgba(166, 139, 255, 0.1), transparent 70%);
+  }
+  .hero-copy { position: relative; max-width: 920px; margin-inline: auto; padding-inline: 20px; text-align: center; }
+  h1 {
+    margin: 0;
+    font-size: clamp(40px, 5.4vw, 66px); line-height: 1.03; font-weight: 800; letter-spacing: -0.04em; word-spacing: 0.04em;
+    text-wrap: balance;
+  }
+  .grad { background: linear-gradient(90deg, var(--accent-a), var(--accent-c)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lede { margin: 22px auto 0; max-width: 34em; color: var(--muted); font-size: clamp(17px, 1.6vw, 19px); }
+  .install { margin-top: 30px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .cmd {
+    display: flex; align-items: center; gap: 4px; max-width: 100%;
+    background: var(--surface); border: 1px solid var(--cap-edge); border-radius: 12px; padding: 6px 6px 6px 18px;
+  }
+  .cmd code { font: 15px/1.4 var(--mono); color: var(--cap-text); white-space: nowrap; overflow-x: auto; min-width: 0; scrollbar-width: none; }
+  .cmd code::before { content: "$ "; color: var(--faint); }
+  .copy-btn {
+    flex: none; border: 0; border-radius: 8px; padding: 9px 14px; cursor: pointer;
+    background: rgba(var(--accent-rgb), 0.12); color: var(--accent-a); font: 600 14px/1 var(--font);
+  }
+  .copy-btn:hover { background: rgba(var(--accent-rgb), 0.2); }
+  .hint { color: var(--faint); font-size: 14px; }
+  .hint a { color: var(--muted); }
+  .meta { margin: 18px 0 0; color: var(--faint); font-size: 14px; letter-spacing: 0.01em; }
+
+  .stage-wrap { position: relative; max-width: 1120px; margin: 44px auto 0; padding-inline: 20px; }
+  .stage-wrap::before {
+    content: ""; position: absolute; inset: 8% 6% -4%; z-index: -1; border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(107, 92, 255, 0.35), transparent); filter: blur(50px);
+  }
+  .try { margin: 18px 0 0; text-align: center; color: var(--faint); font-size: 14px; }
+  .try button {
+    margin-left: 4px; border: 1px solid var(--cap-edge); border-radius: 8px; padding: 6px 12px; cursor: pointer;
+    background: transparent; color: var(--text); font: 600 13px/1 var(--font);
+  }
+  .try button:hover { background: var(--surface); }
+
+  /* The pretend Mac. Everything inside is sized in --u, a hundredth of the screen's width, so the
+     whole scene scales as one picture. */
+  .screen {
+    --u: 1cqw;
+    container-type: inline-size; position: relative; aspect-ratio: 16 / 9; overflow: hidden;
+    border-radius: 18px; user-select: none; -webkit-user-select: none;
+    box-shadow: 0 40px 100px -30px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  }
+  .wall {
+    background:
+      radial-gradient(55% 75% at 12% 18%, #48B4FF 0%, transparent 62%),
+      radial-gradient(45% 60% at 88% 12%, #FF7AC8 0%, transparent 62%),
+      radial-gradient(55% 70% at 74% 96%, #FFB458 0%, transparent 60%),
+      radial-gradient(65% 80% at 26% 100%, #7B4DFF 0%, transparent 66%),
+      linear-gradient(135deg, #1C2C93, #5B2BA9);
+  }
+  .menubar {
+    position: absolute; inset: 0 0 auto; height: calc(var(--u) * 2.5); z-index: 1;
+    display: flex; align-items: center; gap: calc(var(--u) * 1.6); padding-inline: calc(var(--u) * 1.6);
+    background: rgba(20, 12, 60, 0.22); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    color: #fff; font: 500 calc(var(--u) * 1.05)/1 var(--font);
+  }
+  .menubar b { font-weight: 700; }
+  .menubar .right { margin-left: auto; display: flex; align-items: center; gap: calc(var(--u) * 1.4); }
+  .menubar svg { width: calc(var(--u) * 1.4); height: calc(var(--u) * 1.4); }
+
+  .win {
+    position: absolute; overflow: hidden; border-radius: calc(var(--u) * 1.3);
+    background: rgba(250, 250, 252, 0.9); color: #1D1D1F;
+    box-shadow: 0 calc(var(--u) * 2) calc(var(--u) * 5) rgba(15, 5, 60, 0.4), 0 0 0 1px rgba(0, 0, 0, 0.08);
+  }
+  .win-bar { display: flex; align-items: center; gap: calc(var(--u) * 0.55); height: calc(var(--u) * 3); padding-inline: calc(var(--u) * 1.1); }
+  .win-bar i { width: calc(var(--u) * 0.9); height: calc(var(--u) * 0.9); border-radius: 50%; background: #FF5F57; }
+  .win-bar i:nth-child(2) { background: #FEBC2E; }
+  .win-bar i:nth-child(3) { background: #28C840; }
+  .win-bar span { margin-left: calc(var(--u) * 1.2); font: 600 calc(var(--u) * 1.05)/1 var(--font); color: #6E6E73; }
+  .note { left: 5%; top: 6.5%; width: 47%; height: 82%; }
+  .note-body { padding: calc(var(--u) * 0.8) calc(var(--u) * 2.4); font: 400 calc(var(--u) * 1.3)/1.5 var(--font); }
+  .note-body h4 { margin: 0 0 calc(var(--u) * 0.6); font-size: calc(var(--u) * 2); letter-spacing: -0.02em; }
+  .note-body p { margin: 0 0 calc(var(--u) * 0.5); }
+  .note-body .pasted { border-radius: calc(var(--u) * 0.4); animation: pasted 1.6s ease-out; }
+  .note-body .pasted.link { color: #0066CC; text-decoration: underline; word-break: break-all; }
+  .note-body .pasted.code { font: calc(var(--u) * 1.05)/1.45 var(--mono); white-space: pre; background: rgba(0, 0, 0, 0.05); padding: calc(var(--u) * 0.6) calc(var(--u) * 0.8); }
+  .note-body .pasted.pic { width: 62%; aspect-ratio: 16 / 10; border-radius: calc(var(--u) * 0.8); }
+  .note-body .pasted .sw { display: inline-block; width: 1em; height: 1em; vertical-align: -0.15em; margin-right: 0.35em; border-radius: 0.25em; background: #5E5CE6; }
+  .note-body .pasted.file { display: inline-flex; align-items: center; gap: 0.5em; padding: 0.3em 0.7em 0.3em 0.35em; background: rgba(0, 0, 0, 0.05); }
+  .note-body .pasted.file span { width: 1.7em; height: 1.7em; border-radius: 0.3em; }
+  .caret { display: inline-block; width: 1.5px; height: 1.15em; vertical-align: -0.2em; background: #0A84FF; animation: blink 1.1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  @keyframes pasted { from { background-color: rgba(10, 132, 255, 0.28); } to { background-color: transparent; } }
+  .page { left: 55%; top: 13%; width: 41%; height: 70%; background: rgba(250, 250, 252, 0.82); }
+  .page .hero-img { height: 46%; margin: 0 calc(var(--u) * 1.4); border-radius: calc(var(--u) * 0.8); background: linear-gradient(135deg, #FFB36B, #FF5E8A 55%, #8D5CFF); }
+  .page .ln { height: calc(var(--u) * 0.9); margin: calc(var(--u) * 1.1) calc(var(--u) * 1.4) 0; border-radius: 99px; background: rgba(0, 0, 0, 0.1); }
+  .page .ln.s { width: 55%; }
+
+  /* Liquid Glass: frosted, a little brighter than what's behind, with a light rim catching the top edge */
+  .glass {
+    position: relative;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04)), rgba(24, 22, 52, 0.34);
+    backdrop-filter: blur(calc(var(--u) * 1.8)) saturate(185%) brightness(1.05);
+    -webkit-backdrop-filter: blur(calc(var(--u) * 1.8)) saturate(185%) brightness(1.05);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.42),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+      0 calc(var(--u) * 1.2) calc(var(--u) * 4) rgba(8, 4, 40, 0.38);
+  }
+  .glass::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+    background: linear-gradient(140deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.05) 32%, rgba(255, 255, 255, 0.02) 64%, rgba(255, 255, 255, 0.4));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+
+  /* The panel */
+  .gb {
+    position: absolute; z-index: 3; left: 50%; top: 15%; width: 88%;
+    display: flex; flex-direction: column; gap: calc(var(--u) * 1.1);
+    color: #fff; font-family: var(--font);
+    opacity: 0; transform: translateX(-50%) scale(0.92); pointer-events: none;
+    transition: opacity 0.16s ease-in, transform 0.16s ease-in;
+  }
+  .gb.open { opacity: 1; transform: translateX(-50%) scale(1); pointer-events: auto; transition: opacity 0.22s ease-out, transform 0.42s cubic-bezier(0.3, 1.45, 0.5, 1); }
+  .gb-bar { display: flex; gap: calc(var(--u) * 1); height: calc(var(--u) * 4.4); }
+  .g-search {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: calc(var(--u) * 0.9);
+    padding-inline: calc(var(--u) * 1.6); border-radius: 999px; font-size: calc(var(--u) * 1.55);
+  }
+  .g-search svg { flex: none; width: calc(var(--u) * 1.5); height: calc(var(--u) * 1.5); color: rgba(235, 235, 245, 0.6); }
+  .g-search .q { white-space: nowrap; overflow: hidden; }
+  .g-search .ph { color: rgba(235, 235, 245, 0.4); }
+  .g-filters { display: flex; gap: 2px; padding: calc(var(--u) * 0.45); border-radius: 999px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: calc(var(--u) * 0.45); padding-inline: calc(var(--u) * 1.05); border: 0; border-radius: 999px;
+    background: none; color: rgba(235, 235, 245, 0.62); cursor: pointer; font: 500 calc(var(--u) * 1.15)/1 var(--font);
+    transition: background-color 0.2s, color 0.2s;
+  }
+  .chip svg { width: calc(var(--u) * 1.15); height: calc(var(--u) * 1.15); }
+  .chip.on { background: linear-gradient(#3D9BFF, var(--sys-blue)); color: #fff; box-shadow: 0 calc(var(--u) * 0.3) calc(var(--u) * 0.9) rgba(10, 132, 255, 0.45); }
+  .shelf { border-radius: calc(var(--u) * 3); overflow: hidden; }
+  .track {
+    display: flex; gap: calc(var(--u) * 1.1); padding: calc(var(--u) * 1.5); overflow-x: auto; scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  .track::-webkit-scrollbar { display: none; }
+  .empty { flex: 1; height: calc(var(--u) * 17); display: grid; place-items: center; text-align: center; color: rgba(235, 235, 245, 0.6); font-size: calc(var(--u) * 1.3); }
+  .empty b { display: block; color: #fff; font-size: calc(var(--u) * 1.5); }
+  .hints {
+    display: flex; align-items: center; gap: calc(var(--u) * 1.5); height: calc(var(--u) * 3.4); padding-inline: calc(var(--u) * 2.1);
+    border-top: 1px solid rgba(255, 255, 255, 0.08); color: rgba(235, 235, 245, 0.6);
+    font: 500 calc(var(--u) * 1.05)/1 var(--font); white-space: nowrap; overflow: hidden;
+  }
+  .hints span { display: inline-flex; align-items: center; gap: calc(var(--u) * 0.45); }
+  .hints s { text-decoration: none; padding: calc(var(--u) * 0.2) calc(var(--u) * 0.45); border-radius: calc(var(--u) * 0.45); background: rgba(255, 255, 255, 0.09); font-weight: 600; }
+  .hints .count { margin-left: auto; }
+  .hints .cycle { color: #fff; }
+  .hints .cycle::before { content: "→"; display: inline-grid; place-items: center; width: 1.4em; height: 1.4em; border-radius: 50%; background: var(--sys-blue); font-size: 0.85em; }
+
+  /* Cards */
+  .card {
+    flex: none; position: relative; display: flex; flex-direction: column; gap: calc(var(--u) * 0.75);
+    width: calc(var(--u) * 15.5); height: calc(var(--u) * 17); padding: calc(var(--u) * 1.05);
+    border: 1px solid rgba(255, 255, 255, 0.12); border-radius: calc(var(--u) * 1.8);
+    background: rgba(255, 255, 255, 0.08); color: #fff; text-align: left; cursor: pointer; scroll-snap-align: center;
+    font: 400 calc(var(--u) * 1.2)/1.38 var(--font);
+    transform: scale(0.96); transition: transform 0.3s cubic-bezier(0.3, 1.5, 0.5, 1), background-color 0.2s, box-shadow 0.2s, border-color 0.2s;
+  }
+  .card:hover { background: rgba(255, 255, 255, 0.12); }
+  .card.sel {
+    transform: scale(1); border-color: transparent; background: rgba(10, 132, 255, 0.17);
+    box-shadow: 0 0 0 calc(var(--u) * 0.22) var(--sys-blue), 0 0 calc(var(--u) * 1.6) rgba(10, 132, 255, 0.6);
+  }
+  .c-head { display: flex; align-items: center; gap: calc(var(--u) * 0.5); font-size: calc(var(--u) * 0.95); font-weight: 500; color: rgba(235, 235, 245, 0.62); }
+  .c-head time { margin-left: auto; color: rgba(235, 235, 245, 0.36); }
+  .c-head .pin { width: calc(var(--u) * 0.95); height: calc(var(--u) * 0.95); color: #FF9F0A; margin-left: auto; }
+  .c-head .pin + time { margin-left: 0; }
+  .ai { flex: none; display: grid; place-items: center; width: calc(var(--u) * 1.45); height: calc(var(--u) * 1.45); border-radius: calc(var(--u) * 0.38); color: #fff; }
+  .ai svg { width: 70%; height: 70%; }
+  .c-body { flex: 1; min-height: 0; overflow: hidden; }
+  .c-body .t { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
+  .c-body mark { background: rgba(255, 214, 10, 0.4); color: inherit; border-radius: 2px; }
+  .c-body pre { margin: 0; font: calc(var(--u) * 0.92)/1.45 var(--mono); white-space: pre-wrap; color: rgba(255, 255, 255, 0.92); }
+  .c-body .art { height: 100%; border-radius: calc(var(--u) * 0.9); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
+  .lk { display: grid; place-items: center; width: calc(var(--u) * 2.7); height: calc(var(--u) * 2.7); border-radius: calc(var(--u) * 0.7); background: linear-gradient(#5AC8FA, #0A84FF); margin-bottom: calc(var(--u) * 0.6); }
+  .lk svg { width: 58%; height: 58%; }
+  .lk-host { font-size: calc(var(--u) * 1.4); font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lk-url { color: rgba(235, 235, 245, 0.6); font-size: calc(var(--u) * 0.95); word-break: break-all; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .swatch { position: relative; height: 100%; border-radius: calc(var(--u) * 1); background: #5E5CE6; }
+  .swatch span { position: absolute; left: calc(var(--u) * 0.8); bottom: calc(var(--u) * 0.7); font: 600 calc(var(--u) * 1.1)/1 var(--mono); }
+  .file { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 0.6); font-size: calc(var(--u) * 1); font-weight: 500; }
+  .file .art { width: calc(var(--u) * 6.4); height: calc(var(--u) * 5); flex: none; border-radius: calc(var(--u) * 0.5); }
+  .c-foot { display: flex; align-items: center; gap: calc(var(--u) * 0.45); font-size: calc(var(--u) * 0.88); font-weight: 500; color: rgba(235, 235, 245, 0.62); white-space: nowrap; }
+  .c-foot svg { flex: none; width: calc(var(--u) * 0.95); height: calc(var(--u) * 0.95); }
+  .c-foot em { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+  .c-foot b { margin-left: auto; padding: calc(var(--u) * 0.12) calc(var(--u) * 0.5); border-radius: 99px; background: rgba(255, 255, 255, 0.08); font-weight: 600; }
+  .card.sel .c-foot b { background: var(--sys-blue); color: #fff; }
+
+  /* Pictures on cards, drawn rather than photographed */
+  .art-sunset {
+    background:
+      radial-gradient(circle at 28% 62%, rgba(255, 255, 255, 0.42) 0 19%, transparent 20%),
+      radial-gradient(circle at 55% 30%, rgba(255, 214, 10, 0.75) 0 18%, transparent 19%),
+      radial-gradient(circle at 82% 64%, rgba(90, 200, 250, 0.6) 0 18%, transparent 19%),
+      linear-gradient(35deg, #5E5CE6, #BF5AF2 40%, #FF375F 70%, #FF9F0A);
+  }
+  .art-lake {
+    background:
+      radial-gradient(circle at 72% 26%, #FFF6D5 0 7%, transparent 8%),
+      linear-gradient(160deg, transparent 0 48%, #2E6B5A 48.5% 60%, transparent 60.5%),
+      linear-gradient(20deg, transparent 0 44%, #3B7F67 44.5% 60%, transparent 60.5%),
+      linear-gradient(#8CCBFF 0%, #D8EEFF 52%, #2A6FA6 60%, #173F66 100%);
+  }
+  .art-shot {
+    background:
+      linear-gradient(#2B2F3A 0 13%, transparent 13%),
+      radial-gradient(circle at 9% 6.5%, #FF5F57 0 2.4%, transparent 2.6%),
+      linear-gradient(90deg, transparent 6%, #D8DDE8 6% 32%, transparent 32%) 0 26% / 100% 14% no-repeat,
+      linear-gradient(90deg, transparent 6%, #E6E9F0 6% 92%, transparent 92%) 0 52% / 100% 9% no-repeat,
+      linear-gradient(90deg, transparent 6%, #E6E9F0 6% 70%, transparent 70%) 0 70% / 100% 9% no-repeat,
+      linear-gradient(90deg, transparent 6%, #0A84FF 6% 30%, transparent 30%) 0 88% / 100% 10% no-repeat,
+      #F5F6FA;
+  }
+
+  /* The keys being pressed, shown during the demo */
+  .hud {
+    position: absolute; z-index: 4; left: 50%; bottom: 5%; transform: translate(-50%, 30%);
+    display: flex; align-items: center; gap: calc(var(--u) * 0.6); padding: calc(var(--u) * 0.7) calc(var(--u) * 1.2);
+    border-radius: 999px; opacity: 0; transition: opacity 0.2s, transform 0.25s; pointer-events: none;
+    color: #fff; font: 600 calc(var(--u) * 1.2)/1 var(--font); white-space: nowrap;
+  }
+  .hud.show { opacity: 1; transform: translate(-50%, 0); }
+  .hud kbd {
+    font-size: calc(var(--u) * 1.3); min-width: 2em; height: 2em; border-radius: calc(var(--u) * 0.6);
+    border-color: rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.16); color: #fff; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+    transition: transform 0.12s, background-color 0.12s;
+  }
+  .hud kbd.hit { transform: translateY(2px); background: rgba(10, 132, 255, 0.75); box-shadow: none; }
+
+  /* Sections */
+  section.block { padding-block: 72px; border-top: 1px solid var(--line); }
+  .eyebrow { color: var(--accent-a); font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; margin: 0 0 10px; }
+  h2 { margin: 0; font-size: clamp(30px, 4.4vw, 44px); line-height: 1.1; font-weight: 800; letter-spacing: -0.03em; text-wrap: balance; }
+  .section-lede { color: var(--muted); max-width: 38em; margin: 14px 0 0; }
+  h3 { margin: 0 0 6px; font-size: 19px; letter-spacing: -0.01em; }
+
+  .keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 36px; }
+  .key-card { background: var(--bg-raise); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .key-card .caps { display: flex; gap: 6px; margin-bottom: 18px; }
+  .key-card .caps kbd { font-size: 26px; min-width: 2.1em; height: 2.1em; border-radius: 12px; box-shadow: 0 4px 0 var(--cap-shadow); margin: 0; }
+  .key-card .caps kbd.up { opacity: 0.45; box-shadow: 0 4px 0 var(--cap-shadow), 0 0 0 2px rgba(var(--accent-rgb), 0.5); transform: translateY(-3px); }
+  .key-card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .note-line { color: var(--faint); font-size: 15px; margin-top: 20px; }
+
+  .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 40px; }
+  .feature { display: flex; flex-direction: column; overflow: hidden; background: var(--bg-raise); border: 1px solid var(--line); border-radius: 18px; transition: border-color 0.2s; }
+  .feature:hover { border-color: rgba(var(--accent-rgb), 0.28); }
+  .feature-body { padding: 22px 24px 26px; }
+  .feature-body h3 { font-size: 21px; margin-bottom: 8px; }
+  .feature-body p { margin: 0; color: var(--muted); font-size: 16px; }
+
+  /* A feature's picture: a slice of wallpaper with a piece of the panel on it */
+  .mini {
+    --u: calc(1cqw * var(--k, 1.6));
+    container-type: inline-size; position: relative; aspect-ratio: 16 / 10; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 1.1);
+    border-bottom: 1px solid var(--line); color: #fff;
+  }
+  .mini.w2 { background: radial-gradient(60% 80% at 80% 10%, #FF7AC8, transparent 65%), radial-gradient(60% 80% at 10% 90%, #48B4FF, transparent 65%), linear-gradient(135deg, #2A2E9C, #6A2FB0); }
+  .mini.w3 { background: radial-gradient(60% 80% at 20% 10%, #FFB458, transparent 65%), radial-gradient(60% 80% at 90% 90%, #7B4DFF, transparent 65%), linear-gradient(135deg, #B4366E, #4A2AA8); }
+  .mini.w4 { background: radial-gradient(60% 80% at 85% 85%, #34D3C0, transparent 65%), radial-gradient(60% 80% at 10% 15%, #5A7BFF, transparent 65%), linear-gradient(135deg, #18307E, #1F6C8F); }
+  .mini .row { display: flex; gap: calc(var(--u) * 1.1); padding: calc(var(--u) * 1.3); border-radius: calc(var(--u) * 2.6); }
+  .mini .card { cursor: default; }
+  .mini .g-search { flex: none; height: calc(var(--u) * 4.4); width: calc(var(--u) * 36); }
+  .mini .g-filters { height: calc(var(--u) * 4.4); }
+  .float-keys { position: absolute; right: 7%; bottom: 9%; display: flex; gap: 4px; font-size: calc(var(--u) * 2.2); }
+  .float-keys kbd { border-color: rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.16); color: #fff; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25); backdrop-filter: blur(8px); }
+  .pastes { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1.4); width: 88%; }
+  .pastes .win { position: relative; }
+  .pastes .win p { margin: 0; padding: calc(var(--u) * 0.6) calc(var(--u) * 1.4) calc(var(--u) * 1.6); font: calc(var(--u) * 1.6)/1.4 var(--font); }
+  .pastes .rich b { color: #C2185B; }
+  .pastes .rich i { font-family: Georgia, serif; color: #1565C0; }
+  .pastes .tag { display: flex; justify-content: center; gap: 4px; margin-top: calc(var(--u) * 0.9); font-size: calc(var(--u) * 1.6); }
+  .pastes .tag kbd { border-color: rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.16); color: #fff; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25); }
+  .lg-win { position: absolute; left: 6%; top: 8%; width: 60%; height: 66%; }
+  .lg-win .win-text { padding: calc(var(--u) * 0.4) calc(var(--u) * 1.8); font: calc(var(--u) * 1.6)/1.45 var(--font); }
+  .lg-win b { display: block; margin-bottom: calc(var(--u) * 0.5); font-size: calc(var(--u) * 2.3); letter-spacing: -0.02em; }
+  .lg-win p { margin: 0; }
+  .mini .over { position: absolute; left: 12%; top: 45%; width: 74%; }
+  .mini .over2 { position: absolute; left: 13%; top: 66%; }
+  /* Real glass darkens over a light window to keep its text readable; so does this. */
+  .mini .over, .mini .over2 { background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03)), rgba(20, 18, 48, 0.52); }
+  .mini .over .ph { color: rgba(235, 235, 245, 0.7); }
+
+  .tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 36px; }
+  .table { background: var(--bg-raise); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; min-width: 0; }
+  .table h3 { margin-bottom: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  td { padding: 8px 0; border-top: 1px solid var(--line); vertical-align: middle; }
+  tr:first-child td { border-top: 0; }
+  td:first-child { width: 46%; padding-right: 12px; color: var(--muted); }
+
+  .steps { list-style: none; counter-reset: step; padding: 0; margin: 36px 0 0; display: grid; gap: 14px; max-width: 56em; }
+  .steps li { counter-increment: step; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; align-items: start; }
+  .steps li::before {
+    content: counter(step); display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+    background: rgba(var(--accent-rgb), 0.12); color: var(--accent-a); font-weight: 700; font-size: 15px;
+  }
+  .steps p { margin: 4px 0 0; color: var(--muted); }
+  .steps .cmd { margin-top: 10px; width: fit-content; }
+  .alt { margin-top: 40px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  .alt > div { background: var(--bg-raise); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .alt p { margin: 0; color: var(--muted); font-size: 16px; }
+  code.inline { font: 0.88em var(--mono); background: var(--surface); padding: 2px 6px; border-radius: 5px; color: var(--cap-text); }
+
+  .icon { width: 20px; height: 20px; flex: none; color: var(--accent-a); }
+  .facts { list-style: none; padding: 0; margin: 40px 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 32px; }
+  .facts li { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 15px; }
+  .trust { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 36px; }
+  .trust > div { background: var(--bg-raise); border: 1px solid var(--line); border-radius: 18px; padding: 24px; }
+  .trust .icon { width: 28px; height: 28px; margin-bottom: 14px; }
+  .trust p { margin: 0; color: var(--muted); font-size: 16px; }
+
+  footer { border-top: 1px solid var(--line); padding-block: 36px calc(36px + env(safe-area-inset-bottom, 0px)); color: var(--faint); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+  footer a { color: var(--muted); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); z-index: 20;
+    display: flex; align-items: center; gap: 10px; padding: 11px 18px 11px 12px; border-radius: 999px;
+    background: var(--toast-bg); border: 1px solid var(--line); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    font-weight: 600; font-size: 15px;
+    transform: translate(-50%, 12px); opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 960px) {
+    .nav nav { display: none; }
+    .nav .button { margin-left: auto; }
+    .keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .alt { grid-template-columns: minmax(0, 1fr); }
+  }
+  /* A phone: a taller screen, the panel across its width, and bigger parts so the cards stay readable */
+  @media (max-width: 700px) {
+    .features, .tables, .trust { grid-template-columns: minmax(0, 1fr); }
+    section.block { padding-block: 56px; }
+    .cmd code { font-size: 13px; }
+    .stage-wrap { padding-inline: 12px; }
+    .screen { --u: 2.3cqw; aspect-ratio: 3 / 4; border-radius: 14px; }
+    .note { left: 4%; top: 6%; width: 92%; height: 90%; }
+    .page { display: none; }
+    .gb { top: 24%; width: 95%; }
+    .chip:not(.on) span { display: none; }
+    .g-filters .chip { padding-inline: calc(var(--u) * 0.8); }
+    .menubar .opt { display: none; }
+  }
+  @media (max-width: 420px) {
+    .keys { grid-template-columns: minmax(0, 1fr); }
+    .nav .button { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .gb, .gb.open, .card, .hud, .toast { transition: none; }
+    .note-body .pasted, .caret { animation: none; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5l5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-all" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 19.5h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-pin-fill" viewBox="0 0 24 24"><path d="M9 2.5h6l-1 6.2 4.2 4.3H5.8L10 8.7zM12 13v8.5" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 6h16M4 10.5h16M4 15h11M4 19.5h7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 17l5-5 4 4 2.5-2.5L20 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="9" r="1.6" fill="currentColor"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 2.5h8l5 5v14H6z M14 2.5v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c1.6 0 2-1.2 1.4-2.3-.7-1.2.1-2.7 1.5-2.7H17a4 4 0 0 0 4-4c0-5-4-9-9-9z" fill="currentColor"/><circle cx="7.5" cy="11" r="1.5" fill="#1b1b2e"/><circle cx="10.5" cy="7" r="1.5" fill="#1b1b2e"/><circle cx="15" cy="7.5" r="1.5" fill="#1b1b2e"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#fff" stroke-width="2"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18" fill="none" stroke="#fff" stroke-width="1.8"/></symbol>
+  <symbol id="a-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#fff" stroke-width="2"/><path d="M15.5 8.5l-2 5-5 2 2-5z" fill="#fff"/></symbol>
+  <symbol id="a-bubble" viewBox="0 0 24 24"><path d="M12 4C7 4 3.5 7.2 3.5 11c0 2.2 1.1 4 3 5.3L5.8 20l4-2.2c.7.2 1.4.2 2.2.2 5 0 8.5-3.2 8.5-7S17 4 12 4z" fill="#fff"/></symbol>
+  <symbol id="a-photo" viewBox="0 0 24 24"><path d="M3 18l6-7 4 5 3-3 5 5z" fill="#fff"/><circle cx="16.5" cy="7.5" r="2" fill="#fff"/></symbol>
+  <symbol id="a-prompt" viewBox="0 0 24 24"><path d="M5 7l5 5-5 5M12 17h7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="a-squiggle" viewBox="0 0 24 24"><path d="M4 15c2-6 4-6 5 0s3 6 5 0 4-6 6 0" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="a-lines" viewBox="0 0 24 24"><path d="M6 10h12M6 14h12M6 18h8" stroke="#6B5A00" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="a-folder" viewBox="0 0 24 24"><path d="M3 7.5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#fff"/></symbol>
+  <symbol id="a-crop" viewBox="0 0 24 24"><path d="M7 3v14h14M3 7h14v14" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="8.5" y="2.5" width="7" height="4" rx="1.6" fill="currentColor"/><path d="M8.5 11h7M8.5 15h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+</defs></svg>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="media/icon.svg" alt=""><span>Glassboard</span></a>
+    <nav aria-label="Sections">
+      <a href="#cycle">How it works</a>
+      <a href="#features">Features</a>
+      <a href="#shortcuts">Shortcuts</a>
+      <a href="#install">Install</a>
+      <a href="#privacy">Privacy</a>
+    </nav>
+    <a class="button" href="#install">Install free</a>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="hero-copy">
+      <h1>Everything you copied.<br> One <span class="grad">⇧⌘V</span> away.</h1>
+      <p class="lede">Glassboard keeps your recent copies (text, links, colors, images and files) and brings them back in a Liquid Glass panel. Hold <span class="combo"><kbd>⇧</kbd><kbd>⌘</kbd></span> and tap <kbd>V</kbd> to step back through them, then let go to paste. It’s <span class="combo"><kbd>⌘</kbd><kbd>Tab</kbd></span> for your clipboard.</p>
+      <div class="install">
+        <div class="cmd"><code id="brew-cmd">brew tap yvorcer/tap &amp;&amp; brew trust yvorcer/tap &amp;&amp; brew install --cask glassboard</code><button class="copy-btn" type="button" data-copy="brew-cmd">Copy</button></div>
+        <div class="hint">No Homebrew? <a href="https://github.com/Yvorcer/homebrew-tap/releases/tag/glassboard-v1.0.0">Download the app</a></div>
+      </div>
+      <p class="meta">Version 1.0.0 · macOS 26 or later · Apple Silicon and Intel · Free</p>
+    </div>
+
+    <div class="stage-wrap">
+      <div class="screen wall" id="screen" role="group" aria-label="Interactive demo: Glassboard's panel over a note. Press Shift-Command-V to open it.">
+        <div class="menubar" aria-hidden="true">
+          <b>Notes</b><span>File</span><span>Edit</span><span class="opt">Format</span><span class="opt">View</span><span class="opt">Window</span>
+          <span class="right"><svg viewBox="0 0 24 24"><use href="#i-clip"/></svg><span>Tue 9:41</span></span>
+        </div>
+        <div class="win page" aria-hidden="true">
+          <div class="win-bar"><i></i><i></i><i></i></div>
+          <div class="hero-img"></div><div class="ln"></div><div class="ln"></div><div class="ln s"></div>
+        </div>
+        <div class="win note" aria-hidden="true">
+          <div class="win-bar"><i></i><i></i><i></i><span>Notes</span></div>
+          <div class="note-body" id="note">
+            <h4>Saturday</h4>
+            <p>Dinner at Mara’s, 7:30. Things to bring:</p>
+            <div id="pastes"></div><span class="caret"></span>
+          </div>
+        </div>
+
+        <div class="gb" id="gb" inert>
+          <div class="gb-bar">
+            <div class="g-search glass"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span class="q" id="query"></span></div>
+            <div class="g-filters glass" id="filters"></div>
+          </div>
+          <div class="shelf glass">
+            <div class="track" id="track"></div>
+            <div class="hints" id="hints"></div>
+          </div>
+        </div>
+        <div class="hud glass" id="hud" aria-hidden="true"></div>
+      </div>
+      <p class="try">Try it: press <span class="combo"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd></span>, keep holding <span class="combo"><kbd>⇧</kbd><kbd>⌘</kbd></span> and tap <kbd>V</kbd>, then let go. <button type="button" id="try-open">Open the panel</button></p>
+    </div>
+
+    <div class="wrap">
+      <ul class="facts">
+        <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>Never keeps passwords</li>
+        <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.6a10 10 0 0 1 5.4-2.8"/><path d="M19 12.6a10 10 0 0 0-2.4-1.8"/><path d="M1.8 8.9a15 15 0 0 1 4.6-2.8"/><path d="M22.2 8.9a15 15 0 0 0-11-3.8"/><circle cx="12" cy="20" r=".6" fill="currentColor"/></svg>Never goes online</li>
+        <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9.5 2v3M14.5 2v3M9.5 19v3M14.5 19v3M2 9.5h3M2 14.5h3M19 9.5h3M19 14.5h3"/></svg>Native on Apple Silicon and Intel</li>
+        <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="19" height="13" rx="2"/><path d="M8.5 20.5h7M12 16.5v4"/></svg>macOS 26 and later</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="block" id="cycle">
+    <div class="wrap">
+      <p class="eyebrow">Like ⌘Tab, for your clipboard</p>
+      <h2>Hold ⇧⌘. Tap V. Let go.</h2>
+      <p class="section-lede">No window to switch to and nothing to click. Each tap of <kbd>V</kbd> steps one copy further back, and letting go pastes it into the app you were in.</p>
+      <div class="keys">
+        <div class="key-card"><div class="caps"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd></div><h3>Open</h3><p>Your recent copies, newest first, as cards you can read at a glance.</p></div>
+        <div class="key-card"><div class="caps"><kbd>V</kbd></div><h3>Step back</h3><p>While you hold <span class="combo"><kbd>⇧</kbd><kbd>⌘</kbd></span>, every <kbd>V</kbd> moves one copy further back.</p></div>
+        <div class="key-card"><div class="caps"><kbd class="up">⌘</kbd></div><h3>Let go to paste</h3><p>It’s pasted right where you were typing. Tap <kbd>V</kbd> twice for the copy before last.</p></div>
+        <div class="key-card"><div class="caps"><kbd>⏎</kbd></div><h3>Or take your time</h3><p>Press <span class="combo"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd></span> once and let go: the panel stays open to search, filter and pick.</p></div>
+      </div>
+      <p class="note-line">In most apps <span class="combo"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd></span> used to be Paste and Match Style. In Glassboard, <span class="combo"><kbd>⇧</kbd><kbd>⏎</kbd></span> pastes plain text instead.</p>
+    </div>
+  </section>
+
+  <section class="block" id="features">
+    <div class="wrap">
+      <p class="eyebrow">Features</p>
+      <h2>Find it, pick it, paste it.</h2>
+      <div class="features">
+        <article class="feature">
+          <div class="mini w2" style="--k: 1.78"><div class="row glass" data-cards="code,color,link"></div></div>
+          <div class="feature-body"><h3>A preview for every kind of copy</h3><p>Text and code, links, colors, images and files each get a card that shows what they are, with the app they came from and when.</p></div>
+        </article>
+        <article class="feature">
+          <div class="mini w3" style="--k: 2">
+            <div class="g-search glass"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span class="q">oat milk<span class="caret" style="background: #fff"></span></span></div>
+            <div class="row glass" data-cards="notes" data-mark="oat milk"></div>
+          </div>
+          <div class="feature-body"><h3>Search as you type</h3><p>Start typing and the cards narrow down. It matches the text, the app it came from, and kinds like “image” or “link”.</p></div>
+        </article>
+        <article class="feature">
+          <div class="mini w4" style="--k: 1.9">
+            <div class="g-filters glass" data-filters="images"></div>
+            <div class="row glass" data-cards="image,shot"></div>
+          </div>
+          <div class="feature-body"><h3>Filters on <kbd>⇥</kbd></h3><p>Jump between all, pinned, text, images, links and files with <kbd>⇥</kbd>, or click one.</p></div>
+        </article>
+        <article class="feature">
+          <div class="mini w2" style="--k: 2.3">
+            <div class="row glass" data-cards="notes"></div>
+            <div class="float-keys"><kbd>⌘</kbd><kbd>P</kbd></div>
+          </div>
+          <div class="feature-body"><h3>Pin what you reuse</h3><p><span class="combo"><kbd>⌘</kbd><kbd>P</kbd></span> pins a card for good. The last 300 copies are kept; pinned ones never fall off the end.</p></div>
+        </article>
+        <article class="feature">
+          <div class="mini w3" style="--k: 1.7">
+            <div class="pastes">
+              <div><div class="win"><div class="win-bar"><i></i><i></i><i></i></div><p class="rich"><b>Quarterly</b> plan, <i>final</i></p></div><div class="tag"><kbd>⏎</kbd></div></div>
+              <div><div class="win"><div class="win-bar"><i></i><i></i><i></i></div><p>Quarterly plan, final</p></div><div class="tag"><kbd>⇧</kbd><kbd>⏎</kbd></div></div>
+            </div>
+          </div>
+          <div class="feature-body"><h3>Pastes back exactly</h3><p>Rich text, images and files paste back the way they were copied. <span class="combo"><kbd>⇧</kbd><kbd>⏎</kbd></span> pastes plain text when you only want the words.</p></div>
+        </article>
+        <article class="feature">
+          <div class="mini w4" style="--k: 1.75">
+            <div class="win lg-win"><div class="win-bar"><i></i><i></i><i></i></div>
+              <div class="win-text"><b>Launch checklist</b><p>Final copy for the landing page, the release notes, the screenshots for the store and a short demo video.</p></div></div>
+            <div class="g-search glass over"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span class="q ph">Search clipboard</span></div>
+            <div class="g-filters glass over2" data-filters="all"></div>
+          </div>
+          <div class="feature-body"><h3>Real Liquid Glass</h3><p>Built with macOS 26’s own glass. The panel floats over whatever you’re doing, and the app you’re in stays in front, ready for the paste.</p></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="shortcuts">
+    <div class="wrap">
+      <p class="eyebrow">Shortcuts</p>
+      <h2>Everything has a key.</h2>
+      <div class="tables">
+        <div class="table">
+          <h3>In the panel</h3>
+          <table>
+            <tr><td><span class="combo"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd></span></td><td>Open Glassboard</td></tr>
+            <tr><td>Hold <span class="combo"><kbd>⇧</kbd><kbd>⌘</kbd></span>, tap <kbd>V</kbd></td><td>Next copy; let go of <kbd>⌘</kbd> to paste</td></tr>
+            <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Select</td></tr>
+            <tr><td><kbd>⏎</kbd></td><td>Paste</td></tr>
+            <tr><td><span class="combo"><kbd>⇧</kbd><kbd>⏎</kbd></span></td><td>Paste as plain text</td></tr>
+            <tr><td><span class="combo"><kbd>⌘</kbd><kbd>⏎</kbd></span></td><td>Copy without pasting</td></tr>
+            <tr><td><span class="combo"><kbd>⌘</kbd><kbd>1</kbd></span> – <span class="combo"><kbd>⌘</kbd><kbd>9</kbd></span></td><td>Paste that card</td></tr>
+            <tr><td>Type</td><td>Search</td></tr>
+            <tr><td><kbd>⇥</kbd> · <span class="combo"><kbd>⇧</kbd><kbd>⇥</kbd></span></td><td>Next · previous filter</td></tr>
+            <tr><td><span class="combo"><kbd>⌘</kbd><kbd>P</kbd></span> · <span class="combo"><kbd>⌘</kbd><kbd>⌫</kbd></span></td><td>Pin · delete</td></tr>
+            <tr><td><kbd>esc</kbd></td><td>Clear the search, then close</td></tr>
+          </table>
+        </div>
+        <div class="table">
+          <h3>With the mouse</h3>
+          <table>
+            <tr><td>Click</td><td>Select a card</td></tr>
+            <tr><td>Double-click</td><td>Paste it</td></tr>
+            <tr><td>Right-click</td><td>Paste, paste as plain text, copy, pin, open the link, show the file in Finder, delete</td></tr>
+            <tr><td>Click outside</td><td>Close</td></tr>
+          </table>
+          <h3 style="margin-top: 22px">In the menu bar</h3>
+          <table>
+            <tr><td>Pause Recording</td><td>Stop keeping new copies until you turn it back on</td></tr>
+            <tr><td>Clear History…</td><td>Remove everything except pinned cards</td></tr>
+            <tr><td>Open at Login</td><td>Start with your Mac (on from the first launch)</td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="install">
+    <div class="wrap">
+      <p class="eyebrow">Install</p>
+      <h2>Free, for macOS 26 Tahoe or later.</h2>
+      <p class="section-lede">Runs natively on Apple Silicon and Intel Macs.</p>
+      <ol class="steps">
+        <li><div><h3>Install with Homebrew</h3>
+          <p>Homebrew asks you to trust a tap before installing from it; that’s the middle part.</p>
+          <div class="cmd"><code id="brew-cmd-2">brew tap yvorcer/tap &amp;&amp; brew trust yvorcer/tap &amp;&amp; brew install --cask glassboard</code><button class="copy-btn" type="button" data-copy="brew-cmd-2">Copy</button></div></div></li>
+        <li><div><h3>Press <span class="combo"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd></span></h3>
+          <p>Glassboard lives in your menu bar, so there’s no window to open. It starts keeping what you copy right away.</p></div></li>
+        <li><div><h3>Allow Accessibility</h3>
+          <p>To paste for you, Glassboard presses <span class="combo"><kbd>⌘</kbd><kbd>V</kbd></span> in the app you were in, which macOS only allows with permission. Turn on Glassboard in <strong>System Settings → Privacy &amp; Security → Accessibility</strong>. Until then, picking a card copies it.</p></div></li>
+      </ol>
+      <div class="alt">
+        <div><h3>Updating</h3><p>Run <code class="inline">brew upgrade --cask glassboard</code>. Every release is signed with the same certificate, so updates keep your Accessibility permission.</p></div>
+        <div><h3>Without Homebrew</h3><p><a href="https://github.com/Yvorcer/homebrew-tap/releases/tag/glassboard-v1.0.0">Download the zip</a>, unzip it and drag Glassboard to Applications. The first time you open it, macOS blocks it: go to <strong>System Settings → Privacy &amp; Security</strong> and click <strong>Open Anyway</strong>.</p></div>
+        <div><h3>Starts with your Mac</h3><p>A clipboard history only helps if it’s running, so Glassboard adds itself to your login items. Turn that off with <strong>Open at Login</strong> in its menu.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="privacy">
+    <div class="wrap">
+      <p class="eyebrow">Privacy</p>
+      <h2>What you copy never leaves your Mac.</h2>
+      <div class="trust">
+        <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M5 12.6a10 10 0 0 1 5.4-2.8"/><path d="M19 12.6a10 10 0 0 0-2.4-1.8"/><path d="M1.8 8.9a15 15 0 0 1 4.6-2.8"/><path d="M22.2 8.9a15 15 0 0 0-11-3.8"/><circle cx="12" cy="20" r=".6" fill="currentColor"/></svg><h3>Never online</h3><p>Glassboard has no network code at all: no syncing, no analytics, no accounts. Your history is a folder on your Mac, in <code class="inline">~/Library/Application Support/Glassboard</code>.</p></div>
+        <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg><h3>Passwords stay out</h3><p>Password managers mark what they copy as private, and Glassboard never keeps those copies. <strong>Pause Recording</strong> in the menu bar stops it keeping anything at all.</p></div>
+        <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M5 9l7 1.5L19 9M12 10.5v4.5l-3 6M12 15l3 6"/></svg><h3>Accessibility, only to paste</h3><p>It uses that permission for one thing: pressing <span class="combo"><kbd>⌘</kbd><kbd>V</kbd></span> after you pick a card. Glassboard doesn’t watch your typing; its shortcut is an ordinary system hot key.</p></div>
+        <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5l2.3 1.7 2.8-.2.9 2.7 2.4 1.5-.9 2.7.9 2.7-2.4 1.5-.9 2.7-2.8-.2L12 19.3l-2.3-1.7-2.8.2-.9-2.7-2.4-1.5.9-2.7-.9-2.7 2.4-1.5.9-2.7 2.8.2z"/><path d="M9.2 11l1.9 1.9 3.7-3.8"/></svg><h3>Honest about signing</h3><p>Glassboard isn’t notarized by Apple, which needs a paid developer account. That’s why macOS asks you to allow it the first time.</p></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Glassboard 1.0.0 · Made by Yvorcer · <a href="../">More apps</a></span>
+    <span><a href="https://github.com/Yvorcer/homebrew-tap">Homebrew tap</a> · <a href="https://github.com/Yvorcer/homebrew-tap/releases/tag/glassboard-v1.0.0">Release notes</a></span>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="11" fill="#34C759"/><path d="M6.5 11.2l3 3 6-6.4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <span id="toast-text">Copied to clipboard</span>
+</div>
+
+<script>
+  // ---- Copying the install command ----
+  const toast = document.getElementById("toast");
+  let toastTimer;
+  function showToast(text) {
+    document.getElementById("toast-text").textContent = text;
+    toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 2200);
+  }
+  async function copyCommand(id) {
+    const el = document.getElementById(id);
+    try {
+      await navigator.clipboard.writeText(el.textContent.trim());
+      showToast("Copied to clipboard");
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      showToast("Selected. Press ⌘C to copy");
+    }
+  }
+  document.querySelectorAll("[data-copy]").forEach(btn => btn.addEventListener("click", () => copyCommand(btn.dataset.copy)));
+
+  // ---- The cards ----
+  const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const APPS = {
+    Safari: ["linear-gradient(#5AC8FA, #0A6CFF)", "a-compass"],
+    Messages: ["linear-gradient(#5DE37A, #23B04A)", "a-bubble"],
+    Preview: ["linear-gradient(#7AD3FF, #3E8BFF)", "a-photo"],
+    Terminal: ["linear-gradient(#3A3A3C, #1C1C1E)", "a-prompt"],
+    Freeform: ["linear-gradient(#3FE0D0, #0A9C93)", "a-squiggle"],
+    Notes: ["linear-gradient(#FFE15A, #FFC300)", "a-lines"],
+    Finder: ["linear-gradient(#6CB8FF, #2D6BFF)", "a-folder"],
+    Screenshot: ["linear-gradient(#8E8E93, #48484A)", "a-crop"],
+  };
+  const KINDS = { text: "i-text", code: "i-text", link: "i-link", color: "i-palette", image: "i-image", file: "i-doc" };
+  const KIND_TINT = { text: "#98989D", code: "#98989D", link: "#0A84FF", color: "#FF375F", image: "#30D158", file: "#FF9F0A" };
+  const ITEMS = {
+    link: { kind: "link", app: "Safari", age: "now", url: "https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views", host: "developer.apple.com" },
+    message: { kind: "text", app: "Messages", age: "2m", text: "Running 5 min late — grab us a table by the window?" },
+    image: { kind: "image", app: "Preview", age: "6m", art: "art-sunset", size: "1600 × 1000" },
+    code: { kind: "code", app: "Terminal", age: "14m", text: 'func greet(_ name: String) -> String {\n    return "Hello, \\(name)!"\n}' },
+    color: { kind: "color", app: "Freeform", age: "38m", text: "#5E5CE6" },
+    notes: { kind: "text", app: "Notes", age: "1h", pinned: true, text: "Pick up oat milk, coffee beans and something nice for Saturday’s dinner." },
+    file: { kind: "file", app: "Finder", age: "3h", name: "Lake Como.heic", art: "art-lake" },
+    shot: { kind: "image", app: "Screenshot", age: "2d", art: "art-shot", size: "2940 × 1912" },
+  };
+  for (const [id, item] of Object.entries(ITEMS)) item.id = id;
+
+  function detail(item) {
+    switch (item.kind) {
+      case "link": return item.host;
+      case "color": return "Color";
+      case "image": return item.size;
+      case "file": return "HEIC";
+      default: return `${item.text.length} characters`;
+    }
+  }
+  function body(item, mark) {
+    switch (item.kind) {
+      case "link": return `<div class="lk"><svg viewBox="0 0 24 24"><use href="#i-globe"/></svg></div><div class="lk-host">${item.host}</div><div class="lk-url">${esc(item.url.replace(/^https?:\/\//, ""))}</div>`;
+      case "color": return `<div class="swatch" style="background:${item.text}"><span>${item.text}</span></div>`;
+      case "image": return `<div class="art ${item.art}"></div>`;
+      case "file": return `<div class="file"><div class="art ${item.art}"></div>${esc(item.name)}</div>`;
+      case "code": return `<pre>${esc(item.text)}</pre>`;
+      default: {
+        let html = esc(item.text);
+        if (mark) html = html.replace(new RegExp(`(${mark.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "i"), "<mark>$1</mark>");
+        return `<p class="t">${html}</p>`;
+      }
+    }
+  }
+  function cardHTML(item, { index = -1, selected = false, mark = "", tag = "div" } = {}) {
+    const [bg, glyph] = APPS[item.app];
+    const shortcut = index >= 0 && index < 9 ? `<b>⌘${index + 1}</b>` : "";
+    const pin = item.pinned ? `<svg class="pin" viewBox="0 0 24 24"><use href="#i-pin-fill"/></svg>` : "";
+    const attrs = tag === "button" ? ` type="button" data-index="${index}" aria-label="Paste ${esc(item.app)} ${item.kind}"` : "";
+    return `<${tag} class="card${selected ? " sel" : ""}"${attrs}>
+      <div class="c-head"><span class="ai" style="background:${bg}"><svg viewBox="0 0 24 24"><use href="#${glyph}"/></svg></span>${item.app}${pin}<time>${item.age}</time></div>
+      <div class="c-body">${body(item, mark)}</div>
+      <div class="c-foot"><svg viewBox="0 0 24 24" style="color:${KIND_TINT[item.kind]}"><use href="#${KINDS[item.kind]}"/></svg><em>${esc(detail(item))}</em>${shortcut}</div>
+    </${tag}>`;
+  }
+  const FILTERS = [
+    ["all", "All", "i-all", () => true],
+    ["pinned", "Pinned", "i-pin", i => i.pinned],
+    ["text", "Text", "i-text", i => ["text", "code", "color"].includes(i.kind)],
+    ["images", "Images", "i-image", i => i.kind === "image"],
+    ["links", "Links", "i-link", i => i.kind === "link"],
+    ["files", "Files", "i-doc", i => i.kind === "file"],
+  ];
+  const chipsHTML = on => FILTERS.map(([id, title, icon]) =>
+    `<button type="button" class="chip${id === on ? " on" : ""}" data-filter="${id}" tabindex="-1"><svg viewBox="0 0 24 24"><use href="#${icon}"/></svg><span>${title}</span></button>`).join("");
+
+  // The features' pictures
+  document.querySelectorAll("[data-cards]").forEach(el => {
+    el.innerHTML = el.dataset.cards.split(",").map((id, i) => cardHTML(ITEMS[id], { index: i, selected: i === 0, mark: el.dataset.mark })).join("");
+  });
+  document.querySelectorAll("[data-filters]").forEach(el => { el.innerHTML = chipsHTML(el.dataset.filters); });
+
+  // ---- The demo ----
+  const screen = document.getElementById("screen");
+  const gb = document.getElementById("gb");
+  const track = document.getElementById("track");
+  const hints = document.getElementById("hints");
+  const queryEl = document.getElementById("query");
+  const filtersEl = document.getElementById("filters");
+  const hud = document.getElementById("hud");
+  const pastes = document.getElementById("pastes");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const state = {
+    items: ["link", "message", "image", "code", "color", "notes", "file"].map(id => ({ ...ITEMS[id] })),
+    open: false, sel: 0, query: "", filter: "all",
+    held: false,      // ⇧⌘ still down from the shortcut
+    cycling: false,   // V tapped again while held: letting go of ⌘ pastes
+    auto: !reduceMotion,
+  };
+
+  function visible() {
+    const test = FILTERS.find(f => f[0] === state.filter)[3];
+    const q = state.query.trim().toLowerCase();
+    return state.items.filter(i => test(i) && (!q || [i.text, i.url, i.name, i.app, i.kind].some(v => v && v.toLowerCase().includes(q))));
+  }
+
+  function renderList() {
+    const items = visible();
+    state.sel = Math.min(state.sel, Math.max(items.length - 1, 0));
+    track.innerHTML = items.length
+      ? items.map((item, i) => cardHTML(item, { index: i, selected: i === state.sel, tag: "button" })).join("")
+      : `<div class="empty"><div><b>No matches</b>Press esc to clear the search.</div></div>`;
+    track.scrollLeft = 0;
+    queryEl.innerHTML = state.query ? `${esc(state.query)}<span class="caret" style="background:#fff"></span>` : `<span class="ph">Search clipboard</span>`;
+    filtersEl.innerHTML = chipsHTML(state.filter);
+    renderSelection(false);
+  }
+
+  function renderSelection(smooth = true) {
+    const cards = track.querySelectorAll(".card");
+    cards.forEach((card, i) => card.classList.toggle("sel", i === state.sel));
+    const card = cards[state.sel];
+    if (card) track.scrollTo({ left: card.offsetLeft - (track.clientWidth - card.offsetWidth) / 2, behavior: smooth && !reduceMotion ? "smooth" : "auto" });
+    hints.innerHTML = state.cycling
+      ? `<span class="cycle">Let go of ⌘ to paste · V again for the next one</span>`
+      : `<span><s>← →</s>Select</span><span><s>⏎</s>Paste</span><span><s>⇧⏎</s>Plain text</span><span><s>⇥</s>Filter</span><span><s>esc</s>Close</span><span class="count">${cards.length} item${cards.length === 1 ? "" : "s"}</span>`;
+  }
+
+  function open() {
+    Object.assign(state, { open: true, sel: 0, query: "", filter: "all", cycling: false });
+    renderList();
+    gb.inert = false;
+    gb.classList.add("open");
+  }
+
+  function close() {
+    Object.assign(state, { open: false, cycling: false, held: false });
+    gb.classList.remove("open");
+    gb.inert = true;
+  }
+
+  function step() {
+    const count = visible().length;
+    if (!count) return;
+    state.cycling = true;
+    state.sel = (state.sel + 1) % count;
+    renderSelection();
+  }
+
+  function paste(index, plain = false) {
+    const item = visible()[index];
+    close();
+    if (!item) return;
+    let node;
+    switch (item.kind) {
+      case "link": node = Object.assign(document.createElement("p"), { className: "pasted link", textContent: plain ? item.url : item.url.replace(/^https:\/\//, "") }); break;
+      case "code": node = Object.assign(document.createElement("div"), { className: "pasted code", textContent: item.text }); break;
+      case "image": node = Object.assign(document.createElement("div"), { className: `pasted pic ${item.art}` }); break;
+      case "color": node = document.createElement("p"); node.className = "pasted"; node.innerHTML = `${plain ? "" : `<span class="sw" style="background:${item.text}"></span>`}${item.text}`; break;
+      case "file": node = document.createElement("p"); node.innerHTML = `<span class="pasted file"><span class="${item.art}"></span>${esc(item.name)}</span>`; break;
+      default: node = Object.assign(document.createElement("p"), { className: "pasted", textContent: item.text });
+    }
+    pastes.append(node);
+    while (pastes.children.length > 2) pastes.firstElementChild.remove();
+    // Like the app: what you paste moves to the front.
+    state.items = [{ ...item, age: "now" }, ...state.items.filter(i => i.id !== item.id)];
+  }
+
+  let hudTimer;
+  function showKeys(keys, hit, label = "") {
+    hud.innerHTML = keys.map(k => `<kbd${k === hit ? ' class="hit"' : ""}>${k}</kbd>`).join("") + (label ? `<span>${label}</span>` : "");
+    hud.classList.add("show");
+    clearTimeout(hudTimer);
+    hudTimer = setTimeout(() => hud.classList.remove("show"), 1100);
+  }
+
+  // What ⇧⌘V does in Glassboard: open, or step to the next card if it's already open.
+  function shortcut() {
+    if (state.open) step();
+    else open();
+    state.held = true;
+    showKeys(["⇧", "⌘", "V"], "V");
+  }
+
+  function letGo() {
+    if (!state.held) return;
+    const cycling = state.cycling;
+    state.held = false;
+    state.cycling = false;
+    if (cycling && state.open) { showKeys(["⌘"], null, "let go: pasted"); paste(state.sel); }
+    else if (state.open) renderSelection();
+  }
+
+  // ---- It plays by itself until you take over ----
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  let inView = false;
+  new IntersectionObserver(entries => { inView = entries[0].isIntersecting; }, { threshold: 0.35 }).observe(screen);
+
+  async function autoplay() {
+    const steps = [2, 1, 3, 1];
+    for (let round = 0; state.auto; round++) {
+      while (state.auto && !inView) await wait(300);
+      await wait(900);
+      if (!state.auto) return;
+      showKeys(["⇧", "⌘", "V"], "V");
+      open();
+      await wait(1100);
+      for (let s = 0; s < steps[round % steps.length]; s++) {
+        if (!state.auto) return;
+        showKeys(["⇧", "⌘", "V"], "V");
+        step();
+        await wait(800);
+      }
+      if (!state.auto) return;
+      showKeys(["⌘"], null, "let go: pasted");
+      await wait(350);
+      if (!state.auto) return;
+      paste(state.sel);
+      await wait(2600);
+    }
+  }
+
+  function takeOver() {
+    if (!state.auto) return;
+    state.auto = false;
+    close();
+  }
+
+  document.addEventListener("keydown", e => {
+    const key = e.key.toLowerCase();
+    const command = e.metaKey || e.ctrlKey;
+    if (command && e.shiftKey && key === "v") {
+      e.preventDefault();
+      takeOver();
+      shortcut();
+      return;
+    }
+    if (!state.open || state.auto) return;
+    if (key === "escape") {
+      if (state.query) { state.query = ""; renderList(); } else close();
+    } else if (key === "arrowright" || key === "arrowdown") {
+      if (state.sel < visible().length - 1) { state.sel++; renderSelection(); }
+    } else if (key === "arrowleft" || key === "arrowup") {
+      if (state.sel > 0) { state.sel--; renderSelection(); }
+    } else if (key === "enter") {
+      paste(state.sel, e.shiftKey);
+    } else if (key === "tab") {
+      const i = FILTERS.findIndex(f => f[0] === state.filter);
+      state.filter = FILTERS[(i + (e.shiftKey ? FILTERS.length - 1 : 1)) % FILTERS.length][0];
+      state.sel = 0;
+      renderList();
+    } else if (key === "backspace") {
+      state.query = state.query.slice(0, -1);
+      state.sel = 0;
+      renderList();
+    } else if (e.key.length === 1 && !command && !e.altKey) {
+      state.query += e.key;
+      state.sel = 0;
+      renderList();
+    } else {
+      return;
+    }
+    e.preventDefault();
+  });
+  document.addEventListener("keyup", e => { if (e.key === "Meta" || e.key === "Control") letGo(); });
+  // Switching away with ⌘ held means its key-up never arrives.
+  addEventListener("blur", () => { state.held = false; state.cycling = false; });
+
+  track.addEventListener("click", e => {
+    const card = e.target.closest(".card");
+    if (!card) return;
+    state.sel = Number(card.dataset.index);
+    renderSelection();
+    setTimeout(() => paste(state.sel), 120);
+  });
+  filtersEl.addEventListener("click", e => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    state.filter = chip.dataset.filter;
+    state.sel = 0;
+    renderList();
+  });
+  screen.addEventListener("pointerdown", e => {
+    const inPanel = gb.contains(e.target);
+    if (state.auto) {
+      // Stop the demo, but let a click on a card still pick it.
+      state.auto = false;
+      Object.assign(state, { held: false, cycling: false });
+      if (!inPanel) close(); else renderSelection();
+      return;
+    }
+    if (state.open && !inPanel) close();
+  });
+  document.getElementById("try-open").addEventListener("click", () => {
+    takeOver();
+    if (!state.open) open();
+  });
+
+  renderList();
+  if (reduceMotion) open();
+  else autoplay();
+</script>
+</body>
+</html>
